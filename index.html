@@ -1,0 +1,2011 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>INVADERS 1978（もどき） - 初代アーケード忠実再現</title>
+  <style>
+    /* ============================================================
+       全体テーマ：昭和の喫茶店・テーブル筐体（ダークレトロUI）
+       ============================================================ */
+    :root {
+      --bg-wood: #181412;
+      --cabinet-bezel: #0d0d0f;
+      --cabinet-border: #2a2a30;
+      --panel-bg: #16161a;
+      --text-main: #e8e6df;
+      --text-dim: #9a968c;
+      --accent-green: #22e564;
+      --accent-red: #ff3b3b;
+      --accent-amber: #ffb833;
+      --accent-cyan: #38e8ff;
+      --btn-bg: #22232a;
+      --btn-active: #343642;
+      --crt-glow: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 20%, #241e19 0%, #100e0d 55%, #070708 100%);
+      color: var(--text-main);
+      font-family: "Courier New", Courier, "Hiragino Kaku Gothic ProN", "Yu Gothic", monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    /* アプリ全体ラッパー */
+    .app-container {
+      width: 100%;
+      max-width: 560px;
+      padding: 8px 10px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 上部タイトル・控えめな案内 */
+    .cabinet-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 4px;
+      font-size: 12px;
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+    }
+    .cabinet-title {
+      font-weight: bold;
+      color: #f3f1ea;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cabinet-badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #2b1d1d;
+      color: #ff6b6b;
+      border: 1px solid #592626;
+    }
+
+    /* テーブル筐体の黒枠（ベゼル） */
+    .crt-bezel {
+      position: relative;
+      width: 100%;
+      max-width: 448px; /* 論理解像度224の2倍 */
+      background: #08080a;
+      border-radius: 18px;
+      padding: 10px;
+      border: 3px solid #2b2c33;
+      box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.85),
+        inset 0 2px 6px rgba(255, 255, 255, 0.08),
+        inset 0 -4px 12px rgba(0, 0, 0, 0.9);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* ブラウン管スクリーン容器（224:256 = 7:8） */
+    .crt-screen-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 224 / 256;
+      max-height: 60vh; /* スマホ縦画面でも操作ボタンと一緒に収まる高さ */
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.95);
+    }
+
+    /* 論理224x256 Canvasを鮮明にドット拡大 */
+    #gameCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background: #000;
+    }
+
+    /* セロファン境界のにじみ表現（セロファンモード時のみ表示） */
+    .cellophane-overlay {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      mix-blend-mode: screen;
+    }
+    .crt-screen-wrap.mode-cellophane .cellophane-overlay {
+      opacity: 1;
+      background: linear-gradient(
+        to bottom,
+        rgba(255, 30, 30, 0.00) 0%,
+        rgba(255, 30, 30, 0.00) 12.2%,
+        rgba(255, 45, 45, 0.09) 12.5%,
+        rgba(255, 45, 45, 0.09) 19.2%,
+        rgba(255, 45, 45, 0.00) 19.8%,
+        rgba(255, 255, 255, 0.00) 71.2%,
+        rgba(40, 255, 95, 0.00) 71.5%,
+        rgba(40, 255, 95, 0.08) 72.0%,
+        rgba(40, 255, 95, 0.08) 97.0%,
+        rgba(40, 255, 95, 0.00) 97.8%
+      );
+    }
+    /* セロファンテープのほのかな継ぎ目ライン */
+    .cellophane-seams {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+    }
+    .crt-screen-wrap.mode-cellophane .cellophane-seams {
+      opacity: 1;
+    }
+    .cellophane-seams::before,
+    .cellophane-seams::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1px;
+    }
+    .cellophane-seams::before {
+      top: 12.5%;
+      background: rgba(255, 90, 90, 0.16);
+      box-shadow: 0 18.5% 0 rgba(255, 90, 90, 0.1);
+    }
+    .cellophane-seams::after {
+      top: 71.9%;
+      background: rgba(80, 255, 120, 0.16);
+    }
+
+    /* CRT走査線＆ビネット＆ガラスの丸み演出 */
+    .crt-fx {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .crt-screen-wrap.crt-on .crt-fx {
+      opacity: 1;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0) 0px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0.32) 3px,
+          rgba(0, 0, 0, 0.32) 4px
+        ),
+        radial-gradient(
+          ellipse at center,
+          rgba(255, 255, 255, 0.03) 48%,
+          rgba(0, 0, 0, 0.42) 86%,
+          rgba(0, 0, 0, 0.78) 100%
+        );
+      box-shadow: inset 0 0 24px rgba(180, 255, 210, 0.06);
+    }
+    .crt-screen-wrap.crt-on #gameCanvas {
+      filter: contrast(1.08) brightness(1.06) drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.18));
+    }
+
+    /* 300点撃ち練習アシスタント（ゲーム枠外の控えめな補助バー） */
+    .assist-bar {
+      width: 100%;
+      max-width: 448px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #141418;
+      border: 1px solid #292a32;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 11px;
+      color: var(--text-dim);
+      min-height: 28px;
+    }
+    .assist-bar.hidden {
+      display: none;
+    }
+    .assist-highlight {
+      color: var(--accent-red);
+      font-weight: bold;
+    }
+    .assist-ready {
+      color: #ffde59;
+      font-weight: bold;
+      animation: blink-soft 0.6s infinite alternate;
+    }
+    @keyframes blink-soft {
+      from { opacity: 0.65; }
+      to { opacity: 1; }
+    }
+
+    /* スマホ・タブレット・マウス対応 アーケード操作ボタン */
+    .arcade-controls {
+      width: 100%;
+      max-width: 448px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.35fr;
+      gap: 10px;
+      padding: 4px 2px;
+      touch-action: manipulation;
+    }
+    .arc-btn {
+      position: relative;
+      height: 58px;
+      border-radius: 12px;
+      border: 2px solid #3c3e4a;
+      background: linear-gradient(180deg, #2d2f3a 0%, #191a21 100%);
+      color: #f4f2ec;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 5px 0 #0a0a0d,
+        0 8px 16px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transition: transform 0.05s ease, box-shadow 0.05s ease, background 0.08s ease;
+      touch-action: none;
+    }
+    .arc-btn span.sub {
+      font-size: 9px;
+      color: #a8a69e;
+      font-weight: normal;
+      margin-top: 2px;
+      letter-spacing: 0.04em;
+    }
+    .arc-btn:active,
+    .arc-btn.pressed {
+      transform: translateY(4px);
+      box-shadow:
+        0 1px 0 #0a0a0d,
+        0 2px 6px rgba(0, 0, 0, 0.5),
+        inset 0 2px 4px rgba(0, 0, 0, 0.45);
+      background: linear-gradient(180deg, #3c3f4e 0%, #242630 100%);
+    }
+    .arc-btn.fire-btn {
+      border-color: #7c2626;
+      background: linear-gradient(180deg, #c92a2a 0%, #7f1717 100%);
+      color: #fff;
+      box-shadow:
+        0 5px 0 #3f0a0a,
+        0 8px 18px rgba(201, 42, 42, 0.3),
+        inset 0 1px 0 rgba(255, 190, 190, 0.38);
+    }
+    .arc-btn.fire-btn span.sub {
+      color: #ffd5d5;
+    }
+    .arc-btn.fire-btn:active,
+    .arc-btn.fire-btn.pressed {
+      background: linear-gradient(180deg, #e03535 0%, #991c1c 100%);
+      box-shadow:
+        0 1px 0 #3f0a0a,
+        0 2px 8px rgba(201, 42, 42, 0.35),
+        inset 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    /* 補助コントロールパネル（色モード・CRT・音・スタート等） */
+    .control-panel {
+      width: 100%;
+      max-width: 448px;
+      background: var(--panel-bg);
+      border: 1px solid #2b2c35;
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    .panel-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .panel-label {
+      font-size: 11px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      flex: 1;
+      justify-content: flex-end;
+    }
+    .ctrl-btn {
+      background: var(--btn-bg);
+      color: #d6d3cb;
+      border: 1px solid #383a46;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .ctrl-btn:hover {
+      background: #2d2f3a;
+    }
+    .ctrl-btn.active {
+      background: #1f3328;
+      border-color: var(--accent-green);
+      color: #8dffa8;
+      box-shadow: 0 0 8px rgba(34, 229, 100, 0.2);
+    }
+    .ctrl-btn.primary {
+      background: #1f2e1f;
+      border-color: #36a853;
+      color: #a6ffba;
+      font-weight: bold;
+    }
+    .ctrl-btn.primary:hover {
+      background: #284028;
+    }
+
+    /* サウンドテスト・パネル（折りたたみ式） */
+    .sound-test {
+      width: 100%;
+      max-width: 448px;
+      background: var(--panel-bg);
+      border: 1px solid #2b2c35;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .sound-test summary {
+      padding: 9px 12px;
+      font-size: 12px;
+      color: #dcd9d0;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1b1c22;
+    }
+    .sound-test summary::-webkit-details-marker {
+      display: none;
+    }
+    .sound-test-body {
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .snd-btn {
+      background: #22232b;
+      border: 1px solid #383a47;
+      color: #e4e1d9;
+      border-radius: 7px;
+      padding: 7px 6px;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      text-align: center;
+      transition: background 0.1s ease, border-color 0.1s ease;
+    }
+    .snd-btn:hover {
+      background: #2e303b;
+      border-color: #5b5e73;
+    }
+    .snd-btn.playing {
+      background: #332919;
+      border-color: var(--accent-amber);
+      color: #ffd982;
+    }
+
+    /* キー操作ヒント */
+    .key-hints {
+      width: 100%;
+      max-width: 448px;
+      text-align: center;
+      font-size: 10.5px;
+      color: #7d7a72;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- 筐体ヘッダー -->
+    <div class="cabinet-header">
+      <div class="cabinet-title">
+        <span>INVADERS 1978</span>
+        <span class="cabinet-badge">テーブル筐体再現</span>
+      </div>
+      <div id="statusBadge">待機中（アトラクト）</div>
+    </div>
+
+    <!-- CRTブラウン管スクリーン（224 × 256） -->
+    <div class="crt-bezel">
+      <div id="screenWrap" class="crt-screen-wrap mode-cellophane crt-on">
+        <canvas id="gameCanvas" width="224" height="256"></canvas>
+        <div class="cellophane-overlay"></div>
+        <div class="cellophane-seams"></div>
+        <div class="crt-fx"></div>
+      </div>
+    </div>
+
+    <!-- 300点撃ち練習アシスタント（ON/OFF切替） -->
+    <div id="assistBar" class="assist-bar">
+      <span id="assistShotText">SHOT: 00</span>
+      <span id="assistNextText">次300点まであと <strong class="assist-highlight">8</strong> 発 (以降23, 38, 53…)</span>
+    </div>
+
+    <!-- スマホ・マウス対応アーケードボタン -->
+    <div class="arcade-controls" aria-label="ゲーム操作ボタン">
+      <button id="btnLeft" class="arc-btn" type="button">
+        ◀
+        <span class="sub">左移動</span>
+      </button>
+      <button id="btnRight" class="arc-btn" type="button">
+        ▶
+        <span class="sub">右移動</span>
+      </button>
+      <button id="btnFire" class="arc-btn fire-btn" type="button">
+        FIRE
+        <span class="sub">発射 / 開始</span>
+      </button>
+    </div>
+
+    <!-- 補助コントロールパネル -->
+    <div class="control-panel">
+      <div class="panel-row">
+        <span class="panel-label">色モード</span>
+        <div class="btn-group">
+          <button class="ctrl-btn active" data-color="cellophane" type="button">セロファン(初期)</button>
+          <button class="ctrl-btn" data-color="mono" type="button">モノクロ</button>
+          <button class="ctrl-btn" data-color="color" type="button">カラー(後期)</button>
+        </div>
+      </div>
+      <div class="panel-row">
+        <span class="panel-label">演出・音</span>
+        <div class="btn-group">
+          <button id="btnCrt" class="ctrl-btn active" type="button">CRT走査線: ON</button>
+          <button id="btnSound" class="ctrl-btn active" type="button">音: ON</button>
+          <button id="btnAssist" class="ctrl-btn active" type="button">300点補助: ON</button>
+        </div>
+      </div>
+      <div class="panel-row">
+        <span class="panel-label">進行操作</span>
+        <div class="btn-group">
+          <button id="btnStart" class="ctrl-btn primary" type="button">START / リスタート</button>
+          <button id="btnPause" class="ctrl-btn" type="button">一時停止 (P)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- サウンドテスト・パネル（折りたたみ式） -->
+    <details class="sound-test">
+      <summary>
+        <span>🔊 当時のアナログ回路風サウンドテスト（全8種）</span>
+        <span style="font-size:10px; color:#9a968c;">タップで開閉</span>
+      </summary>
+      <div class="sound-test-body">
+        <button class="snd-btn" data-snd="marchNormal" type="button">行進音 (低・通常)</button>
+        <button class="snd-btn" data-snd="marchFast" type="button">行進音 (爆速・終盤)</button>
+        <button class="snd-btn" data-snd="ufo" type="button">UFO飛行音 (SN76477)</button>
+        <button class="snd-btn" data-snd="shot" type="button">自機発射音 (LM3900)</button>
+        <button class="snd-btn" data-snd="invHit" type="button">敵命中音</button>
+        <button class="snd-btn" data-snd="ufoHit" type="button">UFO命中音</button>
+        <button class="snd-btn" data-snd="playerHit" type="button">自機爆発音</button>
+        <button class="snd-btn" data-snd="extend" type="button">エクステンド音</button>
+      </div>
+    </details>
+
+    <!-- PCキーボード案内 -->
+    <div class="key-hints">
+      PC操作：<code>←</code>/<code>→</code>（または <code>A</code>/<code>D</code>）移動 ／
+      <code>Space</code>・<code>Z</code>・<code>↑</code> 発射 ／
+      <code>Enter</code> 開始 ／ <code>P</code> 一時停止 ／ <code>M</code> ミュート
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ============================================================
+         1. 基本定数・オリジナル論理解像度（224 × 256）
+         ============================================================ */
+      const W = 224;
+      const H = 256;
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+
+      const screenWrap = document.getElementById("screenWrap");
+      const statusBadge = document.getElementById("statusBadge");
+      const assistBar = document.getElementById("assistBar");
+      const assistShotText = document.getElementById("assistShotText");
+      const assistNextText = document.getElementById("assistNextText");
+
+      // localStorage キー
+      const HI_SCORE_KEY = "invaders_1978_modoki_hiscore";
+
+      // 色モード: 'cellophane' | 'mono' | 'color'
+      let colorMode = "cellophane";
+      let crtEnabled = true;
+      let soundEnabled = true;
+      let assistEnabled = true;
+
+      // 1978年オリジナル 15要素ループのUFO点数テーブル
+      // shotCount % 15 === 8 で必ず300点（8発目, 23発目, 38発目, 53発目...）
+      const UFO_SCORE_TABLE = [
+        100, 50, 50, 100, 150, 100, 100, 50,
+        300, 100, 100, 100, 50, 150, 100
+      ];
+
+      /* ============================================================
+         2. オリジナル準拠ドット絵スプライト配列（2フレーム）
+         ============================================================ */
+      // イカ（30点・最上段・8×8）
+      const SPR_SQUID = [
+        [
+          "00011000",
+          "00111100",
+          "01111110",
+          "11011011",
+          "11111111",
+          "00100100",
+          "01011010",
+          "10100101"
+        ],
+        [
+          "00011000",
+          "00111100",
+          "01111110",
+          "11011011",
+          "11111111",
+          "01011010",
+          "10000001",
+          "01000010"
+        ]
+      ];
+
+      // カニ（20点・中段2-3段・11×8）
+      const SPR_CRAB = [
+        [
+          "00100000100",
+          "00010001000",
+          "00111111100",
+          "01101110110",
+          "11111111111",
+          "10111111101",
+          "10100000101",
+          "00011011000"
+        ],
+        [
+          "00100000100",
+          "10010001001",
+          "10111111101",
+          "11101110111",
+          "11111111111",
+          "01111111110",
+          "00100000100",
+          "01000000010"
+        ]
+      ];
+
+      // タコ（10点・下段4-5段・12×8）
+      const SPR_OCTOPUS = [
+        [
+          "000011110000",
+          "011111111110",
+          "111111111111",
+          "111001100111",
+          "111111111111",
+          "000110011000",
+          "001101101100",
+          "110000000011"
+        ],
+        [
+          "000011110000",
+          "011111111110",
+          "111111111111",
+          "111001100111",
+          "111111111111",
+          "001110011100",
+          "011001100110",
+          "001100001100"
+        ]
+      ];
+
+      // UFO（ミステリーシップ・16×7）
+      const SPR_UFO = [
+        "0000011111100000",
+        "0001111111111000",
+        "0011111111111100",
+        "0110110110110110",
+        "1111111111111111",
+        "0011100110011100",
+        "0001000000001000"
+      ];
+
+      // 自機（砲台・13×8）
+      const SPR_PLAYER = [
+        "0000001000000",
+        "0000011100000",
+        "0000011100000",
+        "0111111111110",
+        "1111111111111",
+        "1111111111111",
+        "1111111111111",
+        "1111111111111"
+      ];
+
+      // 敵撃破爆発（13×7）
+      const SPR_INV_EXPLODE = [
+        "0000100010000",
+        "0100010100010",
+        "0010000000100",
+        "1100000000011",
+        "0010000000100",
+        "0100010100010",
+        "0000100010000"
+      ];
+
+      // 自機撃破爆発（15×8・2フレーム交互）
+      const SPR_PLAYER_EXPLODE = [
+        [
+          "000100010001000",
+          "000001000100000",
+          "010000101000100",
+          "000011010110001",
+          "101101111101100",
+          "011111111111110",
+          "001111111111100",
+          "011111111111110"
+        ],
+        [
+          "010001000010010",
+          "000100010100000",
+          "100001101100100",
+          "001010110101001",
+          "010111011111100",
+          "001111111111110",
+          "011111111111100",
+          "111111111111111"
+        ]
+      ];
+
+      // トーチカ（防衛壁・22×16）
+      const SPR_SHIELD = [
+        "0000111111111111110000",
+        "0001111111111111111000",
+        "0011111111111111111100",
+        "0111111111111111111110",
+        "1111111111111111111111",
+        "1111111111111111111111",
+        "1111111111111111111111",
+        "1111111111111111111111",
+        "1111111111111111111111",
+        "1111111111111111111111",
+        "1111111111111111111111",
+        "1111111111111111111111",
+        "1111111000000001111111",
+        "1111110000000000111111",
+        "1111100000000000011111",
+        "1111100000000000011111"
+      ];
+
+      // 敵弾3種（アニメーション付き）
+      const SPR_BULLET_ROLLING = [
+        ["010", "100", "010", "001", "010", "100", "010"],
+        ["010", "001", "010", "100", "010", "001", "010"],
+        ["100", "010", "001", "010", "100", "010", "001"],
+        ["001", "010", "100", "010", "001", "010", "100"]
+      ];
+      const SPR_BULLET_PLUNGER = [
+        ["010", "010", "010", "010", "111", "010", "010"],
+        ["010", "010", "010", "111", "010", "010", "010"],
+        ["010", "010", "111", "010", "010", "010", "010"],
+        ["010", "111", "010", "010", "010", "010", "010"]
+      ];
+      const SPR_BULLET_SQUIGGLY = [
+        ["010", "100", "010", "001", "010", "100", "010"],
+        ["001", "010", "100", "010", "001", "010", "100"],
+        ["010", "001", "010", "100", "010", "001", "010"],
+        ["100", "010", "001", "010", "100", "010", "001"]
+      ];
+
+      // 弾の爆発クレーター（小・敵弾/自機弾着弾時）
+      const SPR_SHOT_EXPLODE = [
+        "1001001",
+        "0010100",
+        "0111110",
+        "1111111",
+        "0111110",
+        "0010100",
+        "1001001"
+      ];
+
+      /* ============================================================
+         3. Web Audio API アナログ回路風サウンド合成（外部音源なし）
+         ============================================================ */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.noiseBuffer = null;
+          this.marchIndex = 0;
+          // ニ短調系の下降する4音（NE556風）
+          this.marchFreqs = [146.83, 130.81, 116.54, 110.0];
+          // UFO連続飛行音（SN76477風・裏で常時発振しゲートで開閉）
+          this.ufoOsc = null;
+          this.ufoLfo = null;
+          this.ufoGain = null;
+          this.ufoPlaying = false;
+          this.testTimers = [];
+        }
+
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+            this._createNoiseBuffer();
+            this._initUfoCircuit();
+          }
+          if (this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        _createNoiseBuffer() {
+          const sampleRate = this.ctx.sampleRate;
+          const length = sampleRate * 1.2;
+          const buffer = this.ctx.createBuffer(1, length, sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < length; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          this.noiseBuffer = buffer;
+        }
+
+        _initUfoCircuit() {
+          // SN76477風：LFOで周波数変調した「ピロピロピロ…」連続回路
+          const osc = this.ctx.createOscillator();
+          const lfo = this.ctx.createOscillator();
+          const lfoGain = this.ctx.createGain();
+          const masterGain = this.ctx.createGain();
+
+          osc.type = "triangle";
+          osc.frequency.value = 460;
+
+          lfo.type = "sine";
+          lfo.frequency.value = 11.5;
+          lfoGain.gain.value = 115;
+
+          masterGain.gain.value = 0.0;
+
+          lfo.connect(lfoGain);
+          lfoGain.connect(osc.frequency);
+          osc.connect(masterGain);
+          masterGain.connect(this.ctx.destination);
+
+          osc.start();
+          lfo.start();
+
+          this.ufoOsc = osc;
+          this.ufoLfo = lfo;
+          this.ufoGain = masterGain;
+        }
+
+        setUfoActive(active) {
+          if (!this.ctx || !this.ufoGain) return;
+          const now = this.ctx.currentTime;
+          const target = (active && soundEnabled) ? 0.14 : 0.0;
+          this.ufoGain.gain.cancelScheduledValues(now);
+          this.ufoGain.gain.setTargetAtTime(target, now, 0.015);
+          this.ufoPlaying = active && soundEnabled;
+        }
+
+        // 1. インベーダー行進音（NE556風：矩形波＋三角波ブレンド＋ローパス）
+        playMarch(forceFreqIndex = null) {
+          if (!soundEnabled || !this.ctx) return;
+          const idx = forceFreqIndex !== null ? forceFreqIndex % 4 : this.marchIndex;
+          const freq = this.marchFreqs[idx];
+          this.marchIndex = (idx + 1) % 4;
+
+          const now = this.ctx.currentTime;
+          const oscSq = this.ctx.createOscillator();
+          const oscTri = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const gain = this.ctx.createGain();
+
+          oscSq.type = "square";
+          oscSq.frequency.setValueAtTime(freq, now);
+          oscTri.type = "triangle";
+          oscTri.frequency.setValueAtTime(freq * 0.5, now);
+
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(420, now);
+          filter.Q.value = 2.0;
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+          oscSq.connect(filter);
+          oscTri.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          oscSq.start(now);
+          oscTri.start(now);
+          oscSq.stop(now + 0.095);
+          oscTri.stop(now + 0.095);
+        }
+
+        // 3. 自機発射音（LM3900風：ノイズ＋急降下スイープ）
+        playShot() {
+          if (!soundEnabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          const osc = this.ctx.createOscillator();
+          const oscGain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(1150, now);
+          osc.frequency.exponentialRampToValueAtTime(160, now + 0.14);
+          oscGain.gain.setValueAtTime(0.11, now);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(oscGain);
+          oscGain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+
+          if (this.noiseBuffer) {
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = this.noiseBuffer;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = "bandpass";
+            filter.frequency.setValueAtTime(1800, now);
+            filter.frequency.exponentialRampToValueAtTime(450, now + 0.13);
+            const nGain = this.ctx.createGain();
+            nGain.gain.setValueAtTime(0.10, now);
+            nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            noise.connect(filter);
+            filter.connect(nGain);
+            nGain.connect(this.ctx.destination);
+            noise.start(now);
+            noise.stop(now + 0.15);
+          }
+        }
+
+        // 4. インベーダー命中音（短く切れの良い「ピシュー／チュドーン」）
+        playInvaderHit() {
+          if (!soundEnabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(85, now + 0.11);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.13);
+
+          if (this.noiseBuffer) {
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = this.noiseBuffer;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = "lowpass";
+            filter.frequency.setValueAtTime(1400, now);
+            filter.frequency.exponentialRampToValueAtTime(220, now + 0.12);
+            const nGain = this.ctx.createGain();
+            nGain.gain.setValueAtTime(0.14, now);
+            nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            noise.connect(filter);
+            filter.connect(nGain);
+            nGain.connect(this.ctx.destination);
+            noise.start(now);
+            noise.stop(now + 0.14);
+          }
+        }
+
+        // 5. UFO命中音（うねって響く電子音＋下降余韻）
+        playUfoHit() {
+          if (!soundEnabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const lfo = this.ctx.createOscillator();
+          const lfoGain = this.ctx.createGain();
+          const gain = this.ctx.createGain();
+
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(680, now);
+          osc.frequency.exponentialRampToValueAtTime(130, now + 0.55);
+
+          lfo.type = "sine";
+          lfo.frequency.setValueAtTime(18, now);
+          lfoGain.gain.setValueAtTime(95, now);
+
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+          lfo.connect(lfoGain);
+          lfoGain.connect(osc.frequency);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc.start(now);
+          lfo.start(now);
+          osc.stop(now + 0.6);
+          lfo.stop(now + 0.6);
+        }
+
+        // 6. 自機爆発音（ホワイトノイズ＋低周波変調「ドガーン、ザーッ」）
+        playPlayerHit() {
+          if (!soundEnabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          if (this.noiseBuffer) {
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = this.noiseBuffer;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = "lowpass";
+            filter.frequency.setValueAtTime(1100, now);
+            filter.frequency.exponentialRampToValueAtTime(120, now + 0.85);
+            const nGain = this.ctx.createGain();
+            nGain.gain.setValueAtTime(0.28, now);
+            nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+            noise.connect(filter);
+            filter.connect(nGain);
+            nGain.connect(this.ctx.destination);
+            noise.start(now);
+            noise.stop(now + 0.92);
+          }
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(110, now);
+          osc.frequency.exponentialRampToValueAtTime(34, now + 0.7);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.78);
+        }
+
+        // 7. エクステンド音（1,500点達成時の「ピポピポピポ…」）
+        playExtend() {
+          if (!soundEnabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [880, 1174.66, 880, 1174.66, 1396.91, 1760];
+          notes.forEach((f, i) => {
+            const t = now + i * 0.065;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "square";
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.11, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.06);
+          });
+        }
+
+        clearTestTimers() {
+          this.testTimers.forEach((id) => clearTimeout(id));
+          this.testTimers = [];
+        }
+
+        // サウンドテスト用
+        playTestSequence(type, onDone) {
+          this.unlock();
+          this.clearTestTimers();
+          if (type === "marchNormal") {
+            for (let i = 0; i < 4; i++) {
+              this.testTimers.push(setTimeout(() => this.playMarch(i), i * 420));
+            }
+            this.testTimers.push(setTimeout(onDone, 1800));
+          } else if (type === "marchFast") {
+            for (let i = 0; i < 8; i++) {
+              this.testTimers.push(setTimeout(() => this.playMarch(i), i * 115));
+            }
+            this.testTimers.push(setTimeout(onDone, 1050));
+          } else if (type === "ufo") {
+            this.setUfoActive(true);
+            this.testTimers.push(setTimeout(() => {
+              this.setUfoActive(false);
+              onDone();
+            }, 1400));
+          } else if (type === "shot") {
+            this.playShot();
+            this.testTimers.push(setTimeout(onDone, 260));
+          } else if (type === "invHit") {
+            this.playInvaderHit();
+            this.testTimers.push(setTimeout(onDone, 250));
+          } else if (type === "ufoHit") {
+            this.playUfoHit();
+            this.testTimers.push(setTimeout(onDone, 650));
+          } else if (type === "playerHit") {
+            this.playPlayerHit();
+            this.testTimers.push(setTimeout(onDone, 950));
+          } else if (type === "extend") {
+            this.playExtend();
+            this.testTimers.push(setTimeout(onDone, 500));
+          }
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      /* ============================================================
+         4. 色モード解決（セロファン / モノクロ / カラー後期）
+         ============================================================ */
+      function getColorForY(y, type = "default") {
+        if (colorMode === "mono") return "#f5f5f5";
+        if (colorMode === "cellophane") {
+          // 1978年初期：白黒CRTに赤・白・緑のセロファンを貼り付け
+          if (y >= 32 && y <= 52) return "#ff3838"; // UFOレーン：赤
+          if (y >= 184 && y <= 248) return "#36ff64"; // トーチカ・自機・ボトムライン：緑
+          return "#f5f5f5"; // 中央インベーダー・スコア：白
+        }
+        // カラー（後期）
+        if (type === "ufo" || type === "gameover") return "#ff3838";
+        if (type === "squid") return "#ff58c9";
+        if (type === "crab") return "#42f0ff";
+        if (type === "octopus") return "#ffe952";
+        if (type === "shield" || type === "player" || type === "line") return "#36ff64";
+        if (type === "playerBullet") return "#ffffff";
+        if (type === "enemyBullet") return "#ffdf6b";
+        return "#f5f5f5";
+      }
+
+      function drawSprite(spriteRows, x, y, colorOverride = null, type = "default") {
+        const rx = Math.round(x);
+        const ry = Math.round(y);
+        for (let row = 0; row < spriteRows.length; row++) {
+          const line = spriteRows[row];
+          ctx.fillStyle = colorOverride || getColorForY(ry + row, type);
+          for (let col = 0; col < line.length; col++) {
+            if (line[col] === "1") {
+              ctx.fillRect(rx + col, ry + row, 1, 1);
+            }
+          }
+        }
+      }
+
+      function drawRetroText(text, x, y, color = "#f5f5f5", size = 7, align = "left") {
+        ctx.fillStyle = color;
+        ctx.font = `bold ${size}px "Courier New", Courier, monospace`;
+        ctx.textAlign = align;
+        ctx.textBaseline = "top";
+        ctx.fillText(text, Math.round(x), Math.round(y));
+      }
+
+      function pad4(num) {
+        return String(Math.max(0, Math.min(9999, num))).padStart(4, "0");
+      }
+
+      /* ============================================================
+         5. ゲーム状態管理
+         ============================================================ */
+      let state = "attract"; // 'attract' | 'playing' | 'paused' | 'waveClear' | 'gameOver'
+      let frameCount = 0;
+      let score = 0;
+      let hiScore = 0;
+      try {
+        hiScore = parseInt(localStorage.getItem(HI_SCORE_KEY) || "0", 10) || 0;
+      } catch (e) {
+        hiScore = 0;
+      }
+      let lives = 3;
+      let extended = false; // 1500点エクステンドは1ゲーム1回
+      let wave = 1;
+      let shotCount = 0; // UFO 300点法則用カウンター
+
+      // アトラクト画面タイプライター
+      let attractTick = 0;
+      const attractLines = [
+        { text: "PLAY", x: 112, y: 66, align: "center", color: "#f5f5f5" },
+        { text: "INVADERS 1978", x: 112, y: 88, align: "center", color: "#f5f5f5" },
+        { text: "*SCORE ADVANCE TABLE*", x: 112, y: 118, align: "center", color: "#f5f5f5" },
+        { text: "=? MYSTERY", x: 96, y: 140, align: "left", icon: "ufo" },
+        { text: "=30 POINTS", x: 96, y: 158, align: "left", icon: "squid" },
+        { text: "=20 POINTS", x: 96, y: 176, align: "left", icon: "crab" },
+        { text: "=10 POINTS", x: 96, y: 194, align: "left", icon: "octopus" }
+      ];
+
+      // 入力状態
+      const keys = { left: false, right: false, fire: false };
+      let fireJustPressed = false;
+
+      // 自機
+      const player = {
+        x: 32,
+        y: 216,
+        w: 13,
+        h: 8,
+        alive: true,
+        explodeTimer: 0
+      };
+
+      // 自機弾（同時に1発のみ）
+      let playerBullet = null; // { x, y }
+      let shotExplodeFx = []; // { x, y, timer, type }
+
+      // インベーダー群（5段×11列＝55匹）
+      let invaders = [];
+      let invDir = 1; // 1: 右, -1: 左
+      let invCursor = 0; // 1フレーム1匹移動用カーソル（左下→右上）
+      let invNeedDrop = false;
+      let invHitStop = 0; // ヒットストップ（約16フレーム）
+      let invExplodeFx = null; // { x, y, timer }
+      let invStepCounter = 0; // 生存敵全員が1巡したら行進音を鳴らす
+
+      // 敵弾（最大3発：Rolling / Plunger / Squiggly）
+      let enemyBullets = [];
+      let enemyFireCooldown = 40;
+
+      // UFO（ミステリーシップ）
+      let ufo = {
+        active: false,
+        x: 0,
+        y: 38,
+        dir: 1,
+        timer: 1536, // 約25.6秒周期（60fps換算）
+        scorePop: null // { x, y, value, timer }
+      };
+
+      // トーチカ4基（22×16ビットマップ Uint8Array）
+      let shields = [];
+      const SHIELD_X_POS = [32, 77, 122, 167];
+      const SHIELD_Y_POS = 192;
+
+      // ゲームオーバー演出
+      let gameOverTimer = 0;
+      let gameOverChars = 0;
+      let invadedFlag = false;
+
+      // ウェーブクリア待機
+      let waveClearTimer = 0;
+
+      /* ============================================================
+         6. 初期化・リセット関数
+         ============================================================ */
+      function initShields() {
+        shields = SHIELD_X_POS.map((sx) => {
+          const data = new Uint8Array(22 * 16);
+          for (let r = 0; r < 16; r++) {
+            for (let c = 0; c < 22; c++) {
+              data[r * 22 + c] = SPR_SHIELD[r][c] === "1" ? 1 : 0;
+            }
+          }
+          return { x: sx, y: SHIELD_Y_POS, w: 22, h: 16, data };
+        });
+      }
+
+      function initInvaders(currentWave) {
+        invaders = [];
+        // ウェーブごとに1段低い位置から開始（上限あり）
+        const startOffsetY = Math.min((currentWave - 1) * 8, 40);
+        const baseY = 64 + startOffsetY;
+
+        // オリジナルの並び順（左下→右上に1体ずつ移動する順序に格納）
+        for (let row = 4; row >= 0; row--) {
+          let type = "octopus";
+          let points = 10;
+          let w = 12;
+          if (row === 0) {
+            type = "squid"; points = 30; w = 8;
+          } else if (row === 1 || row === 2) {
+            type = "crab"; points = 20; w = 11;
+          }
+          for (let col = 0; col < 11; col++) {
+            invaders.push({
+              row,
+              col,
+              type,
+              points,
+              w,
+              h: 8,
+              x: 26 + col * 16 + Math.floor((12 - w) / 2),
+              y: baseY + row * 16,
+              alive: true,
+              frame: 0
+            });
+          }
+        }
+        invDir = 1;
+        invCursor = 0;
+        invNeedDrop = false;
+        invHitStop = 0;
+        invExplodeFx = null;
+        invStepCounter = 0;
+      }
+
+      function startGame() {
+        sound.unlock();
+        score = 0;
+        lives = 3;
+        extended = false;
+        wave = 1;
+        shotCount = 0;
+        player.x = 32;
+        player.alive = true;
+        player.explodeTimer = 0;
+        playerBullet = null;
+        enemyBullets = [];
+        shotExplodeFx = [];
+        ufo.active = false;
+        ufo.timer = 1536;
+        ufo.scorePop = null;
+        invadedFlag = false;
+        sound.setUfoActive(false);
+
+        initShields();
+        initInvaders(wave);
+        state = "playing";
+        updateStatusUI();
+        updateAssistUI();
+      }
+
+      function nextWave() {
+        wave++;
+        playerBullet = null;
+        enemyBullets = [];
+        shotExplodeFx = [];
+        ufo.active = false;
+        ufo.timer = 1536;
+        sound.setUfoActive(false);
+        initShields();
+        initInvaders(wave);
+        state = "playing";
+        updateStatusUI();
+      }
+
+      function addScore(pts) {
+        score += pts;
+        if (score > hiScore) {
+          hiScore = score;
+          try {
+            localStorage.setItem(HI_SCORE_KEY, String(hiScore));
+          } catch (e) {}
+        }
+        // 1,500点達成で残機+1（1ゲーム1回）
+        if (!extended && score >= 1500) {
+          extended = true;
+          lives++;
+          sound.playExtend();
+        }
+      }
+
+      function getAliveInvaders() {
+        return invaders.filter((inv) => inv.alive);
+      }
+
+      function updateStatusUI() {
+        const map = {
+          attract: "待機中（アトラクト）",
+          playing: `プレイ中 / WAVE ${wave}`,
+          paused: "一時停止中",
+          waveClear: "ウェーブクリア！",
+          gameOver: "GAME OVER"
+        };
+        statusBadge.textContent = map[state] || "";
+      }
+
+      function updateAssistUI() {
+        if (!assistEnabled) {
+          assistBar.classList.add("hidden");
+          return;
+        }
+        assistBar.classList.remove("hidden");
+        const scStr = String(shotCount).padStart(2, "0");
+        assistShotText.textContent = `SHOT: ${scStr}`;
+
+        // table[shotCount % 15] で300点は index 8（次の発射 shotCount+1 が index 8 に合うまで）
+        const mod = shotCount % 15;
+        let remain = (8 - mod + 15) % 15;
+        if (remain === 0) {
+          assistNextText.innerHTML = `<span class="assist-ready">★ 次の1発が 300点チャンス！</span>`;
+        } else {
+          assistNextText.innerHTML = `次300点まであと <strong class="assist-highlight">${remain}</strong> 発`;
+        }
+      }
+
+      /* ============================================================
+         7. トーチカ（防衛壁）破壊・衝突処理
+         ============================================================ */
+      function damageShieldAt(worldX, worldY, radius = 2) {
+        let hitAny = false;
+        for (const s of shields) {
+          const lx = Math.floor(worldX - s.x);
+          const ly = Math.floor(worldY - s.y);
+          if (lx < -radius || lx >= s.w + radius || ly < -radius || ly >= s.h + radius) {
+            continue;
+          }
+          // まず衝突判定
+          if (lx >= 0 && lx < s.w && ly >= 0 && ly < s.h && s.data[ly * s.w + lx] === 1) {
+            hitAny = true;
+          }
+          if (hitAny) {
+            // 小さな爆発クレーター形状でドット単位に削り取る
+            for (let dy = -radius; dy <= radius; dy++) {
+              for (let dx = -radius; dx <= radius; dx++) {
+                const px = lx + dx;
+                const py = ly + dy;
+                if (px >= 0 && px < s.w && py >= 0 && py < s.h) {
+                  if (Math.abs(dx) + Math.abs(dy) <= radius + 1) {
+                    s.data[py * s.w + px] = 0;
+                  }
+                }
+              }
+            }
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function eraseShieldOverlapWithInvader(inv) {
+        for (const s of shields) {
+          if (inv.x + inv.w < s.x || inv.x >= s.x + s.w || inv.y + inv.h < s.y || inv.y >= s.y + s.h) {
+            continue;
+          }
+          for (let py = Math.max(inv.y, s.y); py < Math.min(inv.y + inv.h, s.y + s.h); py++) {
+            for (let px = Math.max(inv.x, s.x); px < Math.min(inv.x + inv.w, s.x + s.w); px++) {
+              const lx = Math.floor(px - s.x);
+              const ly = Math.floor(py - s.y);
+              s.data[ly * s.w + lx] = 0;
+            }
+          }
+        }
+      }
+
+      /* ============================================================
+         8. ゲーム更新ロジック（60fps相当固定タイムステップ）
+         ============================================================ */
+      function updateGame() {
+        frameCount++;
+
+        if (state === "attract") {
+          attractTick++;
+          if (fireJustPressed) {
+            fireJustPressed = false;
+            startGame();
+          }
+          return;
+        }
+
+        if (state === "paused") {
+          return;
+        }
+
+        if (state === "waveClear") {
+          waveClearTimer--;
+          if (waveClearTimer <= 0) {
+            nextWave();
+          }
+          return;
+        }
+
+        if (state === "gameOver") {
+          gameOverTimer++;
+          if (gameOverTimer % 6 === 0 && gameOverChars < 9) {
+            gameOverChars++;
+          }
+          if (fireJustPressed && gameOverTimer > 45) {
+            fireJustPressed = false;
+            startGame();
+          }
+          return;
+        }
+
+        // 爆発エフェクト更新
+        shotExplodeFx = shotExplodeFx.filter((fx) => --fx.timer > 0);
+        if (ufo.scorePop) {
+          ufo.scorePop.timer--;
+          if (ufo.scorePop.timer <= 0) ufo.scorePop = null;
+        }
+
+        // ヒットストップ中（インベーダー撃破時の約16フレーム停止）
+        if (invHitStop > 0) {
+          invHitStop--;
+          if (invExplodeFx && invHitStop <= 0) {
+            invExplodeFx = null;
+          }
+          return;
+        }
+
+        // 自機被弾中
+        if (!player.alive) {
+          player.explodeTimer--;
+          if (player.explodeTimer <= 0) {
+            if (lives <= 0 || invadedFlag) {
+              state = "gameOver";
+              gameOverTimer = 0;
+              gameOverChars = 0;
+              sound.setUfoActive(false);
+              updateStatusUI();
+            } else {
+              player.alive = true;
+              player.x = 32;
+              enemyBullets = [];
+            }
+          }
+          return;
+        }
+
+        // --- 自機の左右移動 ---
+        if (keys.left) player.x -= 1.5;
+        if (keys.right) player.x += 1.5;
+        if (player.x < 16) player.x = 16;
+        if (player.x > W - 16 - player.w) player.x = W - 16 - player.w;
+
+        // --- 自機の発射（同時1発制限） ---
+        if ((keys.fire || fireJustPressed) && !playerBullet) {
+          playerBullet = { x: player.x + 6, y: player.y - 2 };
+          // 撃つたびにカウンターを進める（23発目・以降15発ごとで300点）
+          shotCount++;
+          sound.playShot();
+          updateAssistUI();
+        }
+        fireJustPressed = false;
+
+        // --- 自機弾の移動・判定 ---
+        if (playerBullet) {
+          playerBullet.y -= 4;
+
+          // 上端到達で爆発
+          if (playerBullet.y <= 34) {
+            shotExplodeFx.push({ x: playerBullet.x - 3, y: 32, timer: 10, color: "#ff3838" });
+            playerBullet = null;
+          } else {
+            // トーチカ衝突
+            if (damageShieldAt(playerBullet.x, playerBullet.y, 2)) {
+              shotExplodeFx.push({ x: playerBullet.x - 3, y: playerBullet.y - 3, timer: 8 });
+              playerBullet = null;
+            }
+          }
+
+          // UFOとの衝突
+          if (playerBullet && ufo.active) {
+            if (
+              playerBullet.x >= ufo.x && playerBullet.x <= ufo.x + 15 &&
+              playerBullet.y >= ufo.y && playerBullet.y <= ufo.y + 7
+            ) {
+              const pts = UFO_SCORE_TABLE[shotCount % 15];
+              addScore(pts);
+              ufo.scorePop = { x: ufo.x + 8, y: ufo.y, value: String(pts), timer: 60 };
+              ufo.active = false;
+              sound.setUfoActive(false);
+              sound.playUfoHit();
+              playerBullet = null;
+            }
+          }
+
+          // インベーダーとの衝突
+          if (playerBullet) {
+            for (const inv of invaders) {
+              if (!inv.alive) continue;
+              if (
+                playerBullet.x >= inv.x && playerBullet.x <= inv.x + inv.w &&
+                playerBullet.y >= inv.y && playerBullet.y <= inv.y + inv.h
+              ) {
+                inv.alive = false;
+                addScore(inv.points);
+                sound.playInvaderHit();
+                invExplodeFx = { x: inv.x + Math.floor((inv.w - 13) / 2), y: inv.y };
+                invHitStop = 16; // 約16フレーム停止
+                playerBullet = null;
+                break;
+              }
+            }
+          }
+
+          // 敵弾との相殺
+          if (playerBullet) {
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+              const b = enemyBullets[i];
+              if (
+                Math.abs(playerBullet.x - b.x) <= 2 &&
+                Math.abs(playerBullet.y - b.y) <= 4
+              ) {
+                shotExplodeFx.push({ x: b.x - 3, y: b.y - 2, timer: 8 });
+                enemyBullets.splice(i, 1);
+                playerBullet = null;
+                break;
+              }
+            }
+          }
+        }
+
+        // --- 生存敵カウント＆全滅チェック ---
+        const aliveList = getAliveInvaders();
+        const aliveCount = aliveList.length;
+        if (aliveCount === 0) {
+          state = "waveClear";
+          waveClearTimer = 90;
+          sound.setUfoActive(false);
+          updateStatusUI();
+          return;
+        }
+
+        // --- インベーダー：1フレーム1匹移動（波打ち＆指数関数的加速） ---
+        let safety = 0;
+        let movedInv = null;
+        while (safety < invaders.length) {
+          const inv = invaders[invCursor];
+          invCursor = (invCursor + 1) % invaders.length;
+          if (invCursor === 0) {
+            // 1巡完了：行進音を鳴らし、必要なら次のサイクルで下へ降ろす
+            sound.playMarch();
+            if (invNeedDrop) {
+              invDir = -invDir;
+              invNeedDrop = false;
+              for (const k of invaders) {
+                if (k.alive) {
+                  k.y += 8;
+                  eraseShieldOverlapWithInvader(k);
+                  // 砲台ラインまで降りたら侵略（即ゲームオーバー）
+                  if (k.y + k.h >= player.y) {
+                    invadedFlag = true;
+                    lives = 0;
+                    player.alive = false;
+                    player.explodeTimer = 60;
+                    sound.playPlayerHit();
+                  }
+                }
+              }
+            }
+          }
+          if (inv.alive) {
+            // 最後の1匹は右移動を左移動より約1.5倍速くする（右3px / 左2px）
+            const stepX = (aliveCount === 1 && invDir === 1) ? 3 : 2;
+            inv.x += stepX * invDir;
+            inv.frame = inv.frame ^ 1;
+            movedInv = inv;
+            eraseShieldOverlapWithInvader(inv);
+
+            // 左右端チェック
+            if ((invDir === 1 && inv.x + inv.w >= W - 12) || (invDir === -1 && inv.x <= 12)) {
+              invNeedDrop = true;
+            }
+            break;
+          }
+          safety++;
+        }
+
+        // --- 敵弾の発射 ---
+        enemyFireCooldown--;
+        const maxBullets = 3;
+        if (enemyFireCooldown <= 0 && enemyBullets.length < maxBullets) {
+          // 各列の最下段インベーダーを抽出
+          const colBottom = new Map();
+          for (const inv of aliveList) {
+            const prev = colBottom.get(inv.col);
+            if (!prev || inv.y > prev.y) colBottom.set(inv.col, inv);
+          }
+          const shooters = Array.from(colBottom.values());
+          if (shooters.length > 0) {
+            // 弾種：rolling / plunger / squiggly
+            const types = ["rolling", "plunger"];
+            if (!ufo.active) types.push("squiggly"); // UFO出現中はSquigglyを撃たない
+            const bType = types[Math.floor(Math.random() * types.length)];
+
+            let shooter = shooters[Math.floor(Math.random() * shooters.length)];
+            // Rolling（電撃型）は自機狙い
+            if (bType === "rolling") {
+              shooter = shooters.reduce((best, cur) =>
+                Math.abs(cur.x - player.x) < Math.abs(best.x - player.x) ? cur : best
+              , shooters[0]);
+            }
+
+            enemyBullets.push({
+              x: shooter.x + Math.floor(shooter.w / 2),
+              y: shooter.y + shooter.h,
+              type: bType,
+              frame: 0
+            });
+          }
+          enemyFireCooldown = Math.max(18, Math.floor(aliveCount * 0.9) + 12);
+        }
+
+        // --- 敵弾の移動・判定（残り8匹以下で25%高速化） ---
+        const bulletSpeed = aliveCount <= 8 ? 1.875 : 1.5;
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+          const b = enemyBullets[i];
+          b.y += bulletSpeed;
+          if (frameCount % 4 === 0) b.frame = (b.frame + 1) % 4;
+
+          // ボトムライン到達
+          if (b.y >= 238) {
+            shotExplodeFx.push({ x: b.x - 3, y: 232, timer: 8 });
+            enemyBullets.splice(i, 1);
+            continue;
+          }
+
+          // トーチカ衝突
+          if (damageShieldAt(b.x, b.y + 4, 2)) {
+            shotExplodeFx.push({ x: b.x - 3, y: b.y + 2, timer: 8 });
+            enemyBullets.splice(i, 1);
+            continue;
+          }
+
+          // 自機衝突
+          // 【名古屋撃ちの再現】インベーダーが最下段付近(y>=196)まで降りているときのすり抜け安全地帯
+          const lowestY = Math.max(...aliveList.map((inv) => inv.y));
+          const nagoyaSafe = lowestY >= 196 && b.y < player.y + 5;
+          if (
+            !nagoyaSafe &&
+            b.x >= player.x && b.x <= player.x + player.w &&
+            b.y + 6 >= player.y + 2 && b.y <= player.y + player.h
+          ) {
+            enemyBullets.splice(i, 1);
+            lives--;
+            player.alive = false;
+            player.explodeTimer = 70;
+            sound.playPlayerHit();
+            break;
+          }
+        }
+
+        // --- UFO（ミステリーシップ）出現＆移動 ---
+        if (!ufo.active) {
+          // 残り7匹以下では出現停止
+          if (aliveCount >= 8) {
+            ufo.timer--;
+            if (ufo.timer <= 0) {
+              ufo.active = true;
+              ufo.timer = 1536; // 約25.6秒周期
+              ufo.dir = (shotCount % 2 === 0) ? 1 : -1;
+              ufo.x = ufo.dir === 1 ? -16 : W;
+              sound.setUfoActive(true);
+            }
+          }
+        } else {
+          ufo.x += ufo.dir * 0.9;
+          if ((ufo.dir === 1 && ufo.x > W + 4) || (ufo.dir === -1 && ufo.x < -20)) {
+            ufo.active = false;
+            sound.setUfoActive(false);
+          }
+        }
+      }
+
+      /* ============================================================
+         9. 描画処理（Canvas 224 × 256）
+         ============================================================ */
+      function drawHUD() {
+        drawRetroText("SCORE<1>", 12, 8, "#f5f5f5", 8, "left");
+        drawRetroText("HI-SCORE", 82, 8, "#f5f5f5", 8, "left");
+        drawRetroText("SCORE<2>", 160, 8, "#f5f5f5", 8, "left");
+
+        drawRetroText(pad4(score), 20, 20, "#f5f5f5", 8, "left");
+        drawRetroText(pad4(hiScore), 92, 20, "#f5f5f5", 8, "left");
+        drawRetroText("0000", 172, 20, "#f5f5f5", 8, "left");
+
+        // 下部グリーンライン
+        ctx.fillStyle = getColorForY(239, "line");
+        ctx.fillRect(0, 239, W, 1);
+
+        // 残機アイコン表示
+        drawRetroText(String(Math.max(0, lives)), 10, 244, "#f5f5f5", 8, "left");
+        for (let i = 0; i < Math.min(lives - 1, 5); i++) {
+          drawSprite(SPR_PLAYER, 26 + i * 16, 243, getColorForY(243, "player"), "player");
+        }
+        drawRetroText("CREDIT 01", 156, 244, "#f5f5f5", 8, "left");
+      }
+
+      function drawAttract() {
+        drawHUD();
+        // タイプライター風の1文字ずつ表示
+        let charsRemaining = Math.floor(attractTick / 3);
+        for (const line of attractLines) {
+          if (charsRemaining <= 0) break;
+          if (line.icon) {
+            const icX = 72;
+            const icY = line.y - 1;
+            if (line.icon === "ufo") drawSprite(SPR_UFO, icX - 2, icY, getColorForY(icY, "ufo"), "ufo");
+            if (line.icon === "squid") drawSprite(SPR_SQUID[0], icX + 2, icY, getColorForY(icY, "squid"), "squid");
+            if (line.icon === "crab") drawSprite(SPR_CRAB[0], icX, icY, getColorForY(icY, "crab"), "crab");
+            if (line.icon === "octopus") drawSprite(SPR_OCTOPUS[0], icX, icY, getColorForY(icY, "octopus"), "octopus");
+          }
+          const shown = line.text.slice(0, charsRemaining);
+          const color = line.icon ? getColorForY(line.y, line.icon) : line.color;
+          drawRetroText(shown, line.x, line.y, color, 8, line.align);
+          charsRemaining -= line.text.length + 2;
+        }
+
+        // 点滅する PUSH START
+        if (Math.floor(frameCount / 28) % 2 === 0) {
+          drawRetroText("PUSH PLAY / START", 112, 218, getColorForY(218, "player"), 8, "center");
+        }
+      }
+
+      function render() {
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, W, H);
+
+        if (state === "attract") {
+          drawAttract();
+          return;
+        }
+
+        drawHUD();
+
+        // UFO描画
+        if (ufo.active) {
+          drawSprite(SPR_UFO, ufo.x, ufo.y, null, "ufo");
+        }
+        // UFO撃破スコアポップ（赤文字）
+        if (ufo.scorePop) {
+          drawRetroText(ufo.scorePop.value, ufo.scorePop.x, ufo.scorePop.y, "#ff3838", 8, "center");
+        }
+
+        // インベーダー描画
+        for (const inv of invaders) {
+          if (!inv.alive) continue;
+          let spr;
+          if (inv.type === "squid") spr = SPR_SQUID[inv.frame];
+          else if (inv.type === "crab") spr = SPR_CRAB[inv.frame];
+          else spr = SPR_OCTOPUS[inv.frame];
+          drawSprite(spr, inv.x, inv.y, null, inv.type);
+        }
+
+        // インベーダー撃破爆発
+        if (invExplodeFx) {
+          drawSprite(SPR_INV_EXPLODE, invExplodeFx.x, invExplodeFx.y, null, "squid");
+        }
+
+        // トーチカ（防衛壁）描画
+        for (const s of shields) {
+          ctx.fillStyle = getColorForY(s.y + 4, "shield");
+          for (let r = 0; r < s.h; r++) {
+            for (let c = 0; c < s.w; c++) {
+              if (s.data[r * s.w + c] === 1) {
+                ctx.fillRect(s.x + c, s.y + r, 1, 1);
+              }
+            }
+          }
+        }
+
+        // 自機描画
+        if (player.alive) {
+          drawSprite(SPR_PLAYER, player.x, player.y, null, "player");
+        } else {
+          const exFrame = Math.floor(frameCount / 6) % 2;
+          drawSprite(SPR_PLAYER_EXPLODE[exFrame], player.x - 1, player.y, null, "player");
+        }
+
+        // 自機弾
+        if (playerBullet) {
+          ctx.fillStyle = getColorForY(playerBullet.y, "playerBullet");
+          ctx.fillRect(Math.round(playerBullet.x), Math.round(playerBullet.y), 1, 4);
+        }
+
+        // 敵弾3種
+        for (const b of enemyBullets) {
+          let spr;
+          if (b.type === "rolling") spr = SPR_BULLET_ROLLING[b.frame];
+          else if (b.type === "plunger") spr = SPR_BULLET_PLUNGER[b.frame];
+          else spr = SPR_BULLET_SQUIGGLY[b.frame];
+          drawSprite(spr, b.x - 1, b.y, null, "enemyBullet");
+        }
+
+        // 弾爆発エフェクト
+        for (const fx of shotExplodeFx) {
+          drawSprite(SPR_SHOT_EXPLODE, fx.x, fx.y, fx.color || null, "default");
+        }
+
+        // GAME OVER 1文字ずつ赤字表示
+        if (state === "gameOver") {
+          const goText = "GAME OVER".slice(0, gameOverChars);
+          drawRetroText(goText, 112, 48, "#ff3838", 10, "center");
+          if (gameOverTimer > 45 && Math.floor(frameCount / 25) % 2 === 0) {
+            drawRetroText("PUSH START", 112, 128, "#f5f5f5", 8, "center");
+          }
+        }
+
+        // 一時停止表示
+        if (state === "paused") {
+          drawRetroText("PAUSED", 112, 124, "#ffe952", 10, "center");
+        }
+      }
+
+      /* ============================================================
+         10. メインループ
+         ============================================================ */
+      let lastTime = 0;
+      let acc = 0;
+      const STEP = 1000 / 60;
+
+      function loop(now) {
+        if (!lastTime) lastTime = now;
+        let dt = now - lastTime;
+        lastTime = now;
+        if (dt > 100) dt = 100;
+        acc += dt;
+        while (acc >= STEP) {
+          updateGame();
+          acc -= STEP;
+        }
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      /* ============================================================
+         11. キーボード＆タッチ操作バインド
+         ============================================================ */
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space", " "].includes(e.key)) {
+          e.preventDefault();
+        }
+        sound.unlock();
+        if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+        if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+        if (e.key === " " || e.key === "z" || e.key === "Z" || e.key === "ArrowUp") {
+          if (!keys.fire) fireJustPressed = true;
+          keys.fire = true;
+        }
+        if (e.key === "Enter") {
+          if (state === "attract" || state === "gameOver") startGame();
+        }
+        if (e.key === "p" || e.key === "P") togglePause();
+        if (e.key === "m" || e.key === "M") toggleSound();
+      }, { passive: false });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+        if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+        if (e.key === " " || e.key === "z" || e.key === "Z" || e.key === "ArrowUp") keys.fire = false;
+      });
+
+      function bindArcadeButton(el, onDown, onUp) {
+        const start = (e) => {
+          e.preventDefault();
+          sound.unlock();
+          el.classList.add("pressed");
+          onDown();
+        };
+        const end = (e) => {
+          e.preventDefault();
+          el.classList.remove("pressed");
+          onUp();
+        };
+        el.addEventListener("pointerdown", start);
+        el.addEventListener("pointerup", end);
+        el.addEventListener("pointercancel", end);
+        el.addEventListener("pointerleave", end);
+      }
+
+      bindArcadeButton(
+        document.getElementById("btnLeft"),
+        () => { keys.left = true; },
+        () => { keys.left = false; }
+      );
+      bindArcadeButton(
+        document.getElementById("btnRight"),
+        () => { keys.right = true; },
+        () => { keys.right = false; }
+      );
+      bindArcadeButton(
+        document.getElementById("btnFire"),
+        () => {
+          if (!keys.fire) fireJustPressed = true;
+          keys.fire = true;
+        },
+        () => { keys.fire = false; }
+      );
+
+      /* ============================================================
+         12. UIボタン（色モード・CRT・音・補助・開始・一時停止）
+         ============================================================ */
+      document.querySelectorAll("[data-color]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          colorMode = btn.getAttribute("data-color");
+          document.querySelectorAll("[data-color]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          screenWrap.classList.toggle("mode-cellophane", colorMode === "cellophane");
+        });
+      });
+
+      const btnCrt = document.getElementById("btnCrt");
+      btnCrt.addEventListener("click", () => {
+        crtEnabled = !crtEnabled;
+        btnCrt.textContent = `CRT走査線: ${crtEnabled ? "ON" : "OFF"}`;
+        btnCrt.classList.toggle("active", crtEnabled);
+        screenWrap.classList.toggle("crt-on", crtEnabled);
+      });
+
+      const btnSound = document.getElementById("btnSound");
+      function toggleSound() {
+        soundEnabled = !soundEnabled;
+        btnSound.textContent = `音: ${soundEnabled ? "ON" : "OFF"}`;
+        btnSound.classList.toggle("active", soundEnabled);
+        if (!soundEnabled) sound.setUfoActive(false);
+        else if (ufo.active && state === "playing") sound.setUfoActive(true);
+      }
+      btnSound.addEventListener("click", () => {
+        sound.unlock();
+        toggleSound();
+      });
+
+      const btnAssist = document.getElementById("btnAssist");
+      btnAssist.addEventListener("click", () => {
+        assistEnabled = !assistEnabled;
+        btnAssist.textContent = `300点補助: ${assistEnabled ? "ON" : "OFF"}`;
+        btnAssist.classList.toggle("active", assistEnabled);
+        updateAssistUI();
+      });
+
+      document.getElementById("btnStart").addEventListener("click", startGame);
+
+      const btnPause = document.getElementById("btnPause");
+      function togglePause() {
+        if (state === "playing") {
+          state = "paused";
+          sound.setUfoActive(false);
+          btnPause.classList.add("active");
+        } else if (state === "paused") {
+          state = "playing";
+          if (ufo.active) sound.setUfoActive(true);
+          btnPause.classList.remove("active");
+        }
+        updateStatusUI();
+      }
+      btnPause.addEventListener("click", togglePause);
+
+      // サウンドテスト・ボタン
+      document.querySelectorAll("[data-snd]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-snd]").forEach((b) => b.classList.remove("playing"));
+          btn.classList.add("playing");
+          const sndType = btn.getAttribute("data-snd");
+          sound.playTestSequence(sndType, () => {
+            btn.classList.remove("playing");
+          });
+        });
+      });
+
+      // 起動
+      updateAssistUI();
+      updateStatusUI();
+      window.addEventListener("load", () => {
+        requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
+```
